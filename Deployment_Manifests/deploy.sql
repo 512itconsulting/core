@@ -2,7 +2,7 @@ SET DEFINE ON
 DEFINE APPLICATION_NAME = 'CORE'
 DEFINE DEPLOY_VERSION_MAJOR = '3'
 DEFINE DEPLOY_VERSION_MINOR = '5'
-DEFINE DEPLOY_VERSION_PATCH = '0'
+DEFINE DEPLOY_VERSION_PATCH = '1'
 DEFINE DEPLOY_COMMIT_HASH = '&&1'
 
 COLUMN CURRENT_SCHEMA       new_value CURRENT_SCHEMA      
@@ -117,8 +117,13 @@ BEGIN
       , ip_patch_version      => &&DEPLOY_VERSION_PATCH
       , ip_deployment_type    => pkg_application.c_deploy_type_initial  --c_deploy_type_minor
       --, ip_redeploy_curr_okay => TRUE
-      , ip_notes => 
+      , ip_notes =>
 Q'{
+3.5.1
+* Add pkg_application.get_owning_application_f: lets a package derive its own
+  APPLICATION_NAME at runtime from an object it already registered via
+  add_object_p, instead of hardcoding a literal application name at each
+  call site. See issue #16.
 3.5.0
 * Add DEPLOY_LOCKED deployment safety metadata
 * Add manual deployment env generation for non-dbpm installs

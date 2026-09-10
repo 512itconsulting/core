@@ -325,6 +325,27 @@ END get_current_version_f;
 
 
 
+FUNCTION get_owning_application_f
+   ( ip_object_name IN app_objects.object_name%TYPE
+   , ip_object_type IN app_object_type.object_type%TYPE DEFAULT c_object_type_table
+   )
+   RETURN application.application_name%TYPE
+IS
+   rec_object_type app_object_type%ROWTYPE;
+   rec_object      app_objects%ROWTYPE;
+BEGIN
+   get_object_type_p( ip_object_type      => ip_object_type
+                     , op_rec_object_type => rec_object_type );
+
+   get_object_p( ip_object_name      => ip_object_name
+               , ip_object_namespace => rec_object_type.object_namespace
+               , op_rec_object       => rec_object );
+
+   RETURN rec_object.application_name;
+END get_owning_application_f;
+
+
+
 FUNCTION get_deployment_provenance_json_f
    ( ip_application_name IN application.application_name%TYPE
    , ip_major_version    IN application.major_version%TYPE DEFAULT NULL

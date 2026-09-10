@@ -152,6 +152,23 @@ AS
       RETURN VARCHAR;
 
 /**
+ * @description Returns the APPLICATION_NAME that owns a registered object, letting a
+ * package derive its own application identity at runtime from an object it already
+ * registered via add_object_p, instead of hardcoding a literal application name at
+ * each call site. Raises NO_DATA_FOUND if no object is registered under that name in
+ * the Oracle namespace implied by ip_object_type.
+ * @param ip_object_name Name of an object already registered via add_object_p.
+ * @param ip_object_type Object type used when the object was registered; determines
+ * the Oracle object namespace used for the lookup. Defaults to c_object_type_table.
+ * @return The owning application's APPLICATION_NAME.
+ */
+   FUNCTION get_owning_application_f
+      ( ip_object_name IN app_objects.object_name%TYPE
+      , ip_object_type IN app_object_type.object_type%TYPE DEFAULT c_object_type_table
+      )
+      RETURN application.application_name%TYPE;
+
+/**
  * @description Returns the most recent deployment provenance row for an application
  * as JSON. Optional semantic-version parameters restrict the lookup to a specific
  * deployed version. Returns NULL when no matching provenance row exists.
