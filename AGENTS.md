@@ -20,6 +20,7 @@ Core provides Oracle database deployment metadata, dependency tracking, object r
 ## Key Packages
 
 - pkg_application
+- pkg_core_operation (fenced operation leases; see docs/core-operation-api-followup.md)
 
 ## Architecture
 

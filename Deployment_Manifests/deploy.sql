@@ -1,8 +1,8 @@
 SET DEFINE ON
 DEFINE APPLICATION_NAME = 'CORE'
 DEFINE DEPLOY_VERSION_MAJOR = '3'
-DEFINE DEPLOY_VERSION_MINOR = '5'
-DEFINE DEPLOY_VERSION_PATCH = '1'
+DEFINE DEPLOY_VERSION_MINOR = '6'
+DEFINE DEPLOY_VERSION_PATCH = '0'
 DEFINE DEPLOY_COMMIT_HASH = '&&1'
 
 COLUMN CURRENT_SCHEMA       new_value CURRENT_SCHEMA      
@@ -74,6 +74,12 @@ Prompt Creating Tables
 @@../Tables/APP_DICTIONARY.sql
 @@../Tables/SYSTEM_LOG.sql
 @@../Tables/TRACE_LOG.sql
+@@../Tables/CORE_OPERATION.sql
+@@../Tables/CORE_OPERATION_SCOPE.sql
+@@../Tables/CORE_OPERATION_STEP.sql
+@@../Tables/CORE_OPERATION_LOCK.sql
+
+INSERT INTO core_operation_lock (lock_id) VALUES ('X');
 
 --Procedures
 Prompt Creating Procedures
@@ -91,6 +97,7 @@ Prompt Creating Package Specifications
 @@../Packages/PKG_SYSLOG.pks
 @@../Packages/PKG_STRING.pks
 @@../Packages/PKG_TRACE.pks
+@@../Packages/PKG_CORE_OPERATION.pks
 
 --Package Bodies
 Prompt Creating Package Bodies
@@ -99,6 +106,7 @@ Prompt Creating Package Bodies
 @@../Packages/PKG_SYSLOG.pkb
 @@../Packages/PKG_STRING.pkb
 @@../Packages/PKG_TRACE.pkb
+@@../Packages/PKG_CORE_OPERATION.pkb
 
 --Metadata
 Prompt Deploying Metadata
@@ -119,6 +127,14 @@ BEGIN
       --, ip_redeploy_curr_okay => TRUE
       , ip_notes =>
 Q'{
+3.6.0
+* Add PKG_CORE_OPERATION: Core-owned fenced operation leases, replacing the
+  transitional APP_DICTIONARY-based DBPM_OP_* scheme with a supported API
+  (begin_and_acquire_operation_p, verify_fence_p, renew_operation_lease_p,
+  record_operation_step_p, release_operation_lease_p) and a scope hierarchy
+  (SCHEMA_LIFECYCLE, SCHEMA_RUNTIME, APPLICATION:<name>)
+* New Core-owned tables and packages use a CORE_ prefix to sort together and
+  avoid colliding with installed-application object names in the shared schema
 3.5.1
 * Add pkg_application.get_owning_application_f: lets a package derive its own
   APPLICATION_NAME at runtime from an object it already registered via
@@ -192,6 +208,10 @@ EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', i
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'APP_DICTIONARY'      , ip_object_type => pkg_application.c_object_type_table);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'SYSTEM_LOG'        , ip_object_type => pkg_application.c_object_type_table);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'TRACE_LOG'      , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION'       , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_SCOPE' , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_STEP'  , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_LOCK'  , ip_object_type => pkg_application.c_object_type_table);
 --PROCEDURES
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'ASSERT'           , ip_object_type => pkg_application.c_object_type_procedure);
 --TYPES
@@ -208,6 +228,8 @@ EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', i
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_STRING'  , ip_object_type => pkg_application.c_object_type_package_body);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_TRACE'  , ip_object_type => pkg_application.c_object_type_package);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_TRACE'  , ip_object_type => pkg_application.c_object_type_package_body);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_CORE_OPERATION'  , ip_object_type => pkg_application.c_object_type_package);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_CORE_OPERATION'  , ip_object_type => pkg_application.c_object_type_package_body);
 --SYS PRIVS
 --EXEC pkg_application.add_sys_priv_p(ip_application_name => '&&APPLICATION_NAME', ip_privilege => 'SELECT ANY DICTIONARY');
 --
