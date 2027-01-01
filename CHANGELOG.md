@@ -10,6 +10,21 @@ in each release is the `ip_notes` text passed to `pkg_application.begin_deployme
 in `Deployment_Manifests/deploy.sql` and `Deployment_Manifests/releases/*/update.sql`,
 which is stored in the database itself. Keep both in sync when cutting a release.
 
+## [3.7.0] - 2027-01-01
+
+### Added
+
+- Add `PKG_APP_DICT.set_governed_flag_p` and `apply_flag_profile_p`: a
+  generic Y/N dictionary-flag administration primitive, validated against a
+  caller-supplied allowed-key list, gated on `DEPLOY_LOCKED=N` when setting
+  a caller-supplied "risky" value, and audited in the new
+  `CORE_DICT_FLAG_AUDIT` table. Core does not hardcode dbpm's `DBPM_ALLOW_*`
+  key names or `DEVELOPER`/`DISPOSABLE` profile meanings — dbpm (or any
+  other caller) supplies its own key vocabulary and profile expansion when
+  calling this, per
+  [`docs/core-operation-api-followup.md`](docs/core-operation-api-followup.md)'s
+  "Lifecycle capability profiles and provisioning" section.
+
 ## [3.6.0] - 2026-12-31
 
 ### Added
