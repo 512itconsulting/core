@@ -2,16 +2,13 @@
 
 ## Status and scope
 
-Proposed contract for the next `PKG_CORE_OPERATION` change and its dbpm
-integration. The package currently combines creation and reacquisition by
-`primary_scope`, keeps one `CORE_OPERATION` row per primary scope, and treats
-lease status as the only operation status. That cannot distinguish a new run
-from recovery of an interrupted run or retain separate histories for successive
-runs on the same scope.
+Contract for the `PKG_CORE_OPERATION` implementation and its planned dbpm
+integration. Core now separates creation from exact-ID reacquisition, retains
+one row per run, and tracks lifecycle separately from lease validity.
 
-The current Core lease and fencing API has not been released. Its package
-signatures, tables, and deployment scripts may be changed together to implement
-this contract; there is no released Core operation API to preserve.
+The Core lease and fencing API was unreleased when this contract was implemented.
+Its package signatures, tables, and deployment scripts changed together; there
+was no released Core operation API to preserve.
 
 Core's contract covers operation identity, lifecycle, scope claims, fencing,
 caller-supplied evidence, and recovery reads. The dbpm section below is one

@@ -9,8 +9,9 @@ test_dir=$(mktemp -d)
 trap 'rm -r "$test_dir"' EXIT
 connection="${DBPM_DB_USER}/${DBPM_DB_PASSWORD}@${DBPM_DB_DSN}"
 test_scope="APPLICATION:CHECK_OP_${RANDOM}_${RANDOM}"
+participant_scope="APPLICATION:CHECK_PART_${RANDOM}_${RANDOM}"
 
-sql -s "$connection" @tests/operation_concurrency_holder.sql "$test_scope" >"$test_dir/holder.log" 2>&1 &
+sql -s "$connection" @tests/operation_concurrency_holder.sql "$test_scope" "$participant_scope" >"$test_dir/holder.log" 2>&1 &
 holder_pid=$!
 ready=false
 for attempt in $(seq 1 20); do
@@ -27,7 +28,7 @@ if [[ "$ready" != true ]]; then
   exit 1
 fi
 start_seconds=$SECONDS
-sql -s "$connection" @tests/operation_concurrency_contender.sql >"$test_dir/contender.log" 2>&1 || {
+sql -s "$connection" @tests/operation_concurrency_contender.sql "$participant_scope" >"$test_dir/contender.log" 2>&1 || {
   sed -n '1,100p' "$test_dir/contender.log"
   wait "$holder_pid" || true
   exit 1

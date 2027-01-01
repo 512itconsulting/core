@@ -34,7 +34,8 @@ Q'{
 3.6.0
 * Add PKG_CORE_OPERATION: Core-owned fenced operation leases, replacing the
   transitional APP_DICTIONARY-based DBPM_OP_* scheme with a supported API
-  (begin_and_acquire_operation_p, verify_fence_p, renew_operation_lease_p,
+  (start_operation_p, resume_operation_p, complete_operation_p,
+   abandon_operation_p, verify_fence_p, renew_operation_lease_p,
   record_operation_step_p, release_operation_lease_p) and a scope hierarchy
   (SCHEMA_LIFECYCLE, SCHEMA_RUNTIME, APPLICATION:<name>)
 * New Core-owned tables and packages use a CORE_ prefix to sort together and
@@ -46,6 +47,7 @@ END;
 
 PROMPT Creating Tables
 @@../../../Tables/CORE_OPERATION.sql
+@@../../../Tables/CORE_OPERATION_REQUESTED_SCOPE.sql
 @@../../../Tables/CORE_OPERATION_SCOPE.sql
 @@../../../Tables/CORE_OPERATION_STEP.sql
 @@../../../Tables/CORE_OPERATION_LOCK.sql
@@ -59,6 +61,7 @@ PROMPT Creating Package Bodies
 @@../../../Packages/PKG_CORE_OPERATION.pkb
 
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION'       , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_REQUESTED_SCOPE' , ip_object_type => pkg_application.c_object_type_table);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_SCOPE' , ip_object_type => pkg_application.c_object_type_table);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_STEP'  , ip_object_type => pkg_application.c_object_type_table);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_LOCK'  , ip_object_type => pkg_application.c_object_type_table);
