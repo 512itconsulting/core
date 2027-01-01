@@ -1,0 +1,21 @@
+SET SERVEROUTPUT ON
+WHENEVER SQLERROR EXIT FAILURE
+DECLARE
+  l_id VARCHAR2(36);
+  l_attempt NUMBER;
+  l_token VARCHAR2(32);
+  l_expiry TIMESTAMP WITH TIME ZONE;
+  l_busy VARCHAR2(1);
+  l_busy_until TIMESTAMP WITH TIME ZONE;
+BEGIN
+  pkg_core_operation.begin_and_acquire_operation_p(
+    ip_primary_scope => 'APPLICATION:CHECK_GLOBAL_LOCK',
+    op_operation_id => l_id, op_attempt_number => l_attempt,
+    op_fencing_token => l_token, op_lease_expires_at => l_expiry,
+    op_busy => l_busy, op_busy_until => l_busy_until);
+  assert(l_busy = 'N', 'contender should acquire scope after global lock commits');
+  pkg_core_operation.release_operation_lease_p(l_id, l_attempt, l_token);
+  DBMS_OUTPUT.PUT_LINE('GLOBAL_LOCK_CONTENDER_COMPLETE');
+END;
+/
+EXIT SUCCESS
