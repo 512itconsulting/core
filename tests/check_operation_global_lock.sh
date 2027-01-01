@@ -27,10 +27,18 @@ fi
 
 sql -s "$connection" @tests/operation_global_lock_contender.sql >"$test_dir/contender.log" 2>&1 &
 contender_pid=$!
-sleep 2
-if ! kill -0 "$contender_pid" 2>/dev/null; then
+entered=false
+for attempt in $(seq 1 80); do
+  if rg -q 'CONTENDER_ENTERING_API' "$test_dir/contender.log"; then
+    entered=true
+    break
+  fi
+  if ! kill -0 "$contender_pid" 2>/dev/null; then break; fi
+  sleep 0.25
+done
+if [[ "$entered" != true ]] || ! kill -0 "$contender_pid" 2>/dev/null || rg -q 'GLOBAL_LOCK_RELEASED' "$test_dir/holder.log"; then
   sed -n '1,100p' "$test_dir/contender.log"
-  printf 'Contender completed while global lock was held\n'
+  printf 'Contender did not reach the held global lock\n'
   wait "$holder_pid" || true
   exit 1
 fi

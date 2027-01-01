@@ -9,7 +9,7 @@ DECLARE
   l_busy_until TIMESTAMP WITH TIME ZONE;
 BEGIN
   pkg_core_operation.begin_and_acquire_operation_p(
-    ip_primary_scope => 'APPLICATION:CHECK_OP_CONCURRENCY',
+    ip_primary_scope => '&&1',
     ip_lease_seconds => 60,
     op_operation_id => l_id, op_attempt_number => l_attempt,
     op_fencing_token => l_token, op_lease_expires_at => l_expiry,
@@ -18,6 +18,10 @@ BEGIN
   DBMS_OUTPUT.PUT_LINE('HOLDER_ACQUIRED');
   DBMS_SESSION.SLEEP(20);
   pkg_core_operation.release_operation_lease_p(l_id, l_attempt, l_token);
+  DELETE FROM core_operation_scope WHERE operation_id = l_id;
+  DELETE FROM core_operation_step WHERE operation_id = l_id;
+  DELETE FROM core_operation WHERE operation_id = l_id;
+  COMMIT;
   DBMS_OUTPUT.PUT_LINE('HOLDER_RELEASED');
 END;
 /

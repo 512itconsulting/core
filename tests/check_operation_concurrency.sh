@@ -8,12 +8,13 @@ set -euo pipefail
 test_dir=$(mktemp -d)
 trap 'rm -r "$test_dir"' EXIT
 connection="${DBPM_DB_USER}/${DBPM_DB_PASSWORD}@${DBPM_DB_DSN}"
+test_scope="APPLICATION:CHECK_OP_${RANDOM}_${RANDOM}"
 
-sql -s "$connection" @tests/operation_concurrency_holder.sql >"$test_dir/holder.log" 2>&1 &
+sql -s "$connection" @tests/operation_concurrency_holder.sql "$test_scope" >"$test_dir/holder.log" 2>&1 &
 holder_pid=$!
 ready=false
 for attempt in $(seq 1 20); do
-  if sql -s "$connection" @tests/operation_concurrency_ready.sql >"$test_dir/ready.log" 2>&1 && rg -q 'HOLDER_READY' "$test_dir/ready.log"; then
+  if sql -s "$connection" @tests/operation_concurrency_ready.sql "$test_scope" >"$test_dir/ready.log" 2>&1 && rg -q 'HOLDER_READY' "$test_dir/ready.log"; then
     ready=true
     break
   fi

@@ -4,7 +4,8 @@ WHENEVER SQLERROR EXIT FAILURE
 PROMPT Running PKG_CORE_OPERATION lease/fencing checks
 
 DECLARE
-   c_app CONSTANT VARCHAR2(30) := 'CHECK_OP_LEASE_APP';
+   c_app CONSTANT VARCHAR2(30) := 'CHECK_' || SUBSTR(RAWTOHEX(SYS_GUID()), 1, 20);
+   c_part CONSTANT VARCHAR2(30) := c_app || '_P';
 
    l_op1   VARCHAR2(36);
    l_att1  NUMBER;
@@ -27,14 +28,12 @@ DECLARE
    PROCEDURE cleanup
    IS
    BEGIN
-      DELETE FROM core_operation_scope WHERE scope_key IN (pkg_core_operation.application_scope_f(c_app), pkg_core_operation.c_scope_schema_runtime, pkg_core_operation.c_scope_schema_lifecycle);
+      DELETE FROM core_operation_scope WHERE operation_id IN (l_op1, l_op2);
       DELETE FROM core_operation_step WHERE operation_id IN (l_op1, l_op2);
-      DELETE FROM core_operation WHERE primary_scope IN (pkg_core_operation.application_scope_f(c_app), pkg_core_operation.c_scope_schema_runtime, pkg_core_operation.c_scope_schema_lifecycle);
+      DELETE FROM core_operation WHERE operation_id IN (l_op1, l_op2);
       COMMIT;
    END cleanup;
 BEGIN
-   cleanup;
-
    BEGIN
       l_op2 := pkg_core_operation.application_scope_f('BAD NAME');
       raise_application_error(-20000, 'expected invalid application name rejection');
@@ -85,10 +84,10 @@ BEGIN
       IF SQLERRM NOT LIKE '%Invalid primary scope%' THEN RAISE; END IF;
    END;
 
-   -- Claim SCHEMA_RUNTIME with a participant application scope.
+   -- Claim one unique application scope with a second application participant.
    pkg_core_operation.begin_and_acquire_operation_p(
-      ip_primary_scope => pkg_core_operation.c_scope_schema_runtime,
-      ip_participant_scopes => varchar_tab(pkg_core_operation.application_scope_f(c_app)),
+      ip_primary_scope => pkg_core_operation.application_scope_f(c_app),
+      ip_participant_scopes => varchar_tab(pkg_core_operation.application_scope_f(c_part)),
       ip_actor => 'check_operation_lease.sql',
       ip_lease_seconds => 60,
       op_operation_id => l_op1, op_attempt_number => l_att1, op_fencing_token => l_tok1,
@@ -99,19 +98,19 @@ BEGIN
 
    -- A conflicting acquire of the participant application scope must be busy.
    pkg_core_operation.begin_and_acquire_operation_p(
-      ip_primary_scope => pkg_core_operation.application_scope_f(c_app),
+      ip_primary_scope => pkg_core_operation.application_scope_f(c_part),
       op_operation_id => l_op2, op_attempt_number => l_att2, op_fencing_token => l_tok2,
       op_lease_expires_at => l_exp2, op_busy => l_busy, op_busy_until => l_busy_until
    );
    assert(l_busy = 'Y', 'expected participant scope conflict to be busy');
 
-   -- SCHEMA_LIFECYCLE must be blocked by, and block, every other live scope.
+   -- SCHEMA_LIFECYCLE must be blocked by a live application scope.
    pkg_core_operation.begin_and_acquire_operation_p(
       ip_primary_scope => pkg_core_operation.c_scope_schema_lifecycle,
       op_operation_id => l_op2, op_attempt_number => l_att2, op_fencing_token => l_tok2,
       op_lease_expires_at => l_exp2, op_busy => l_busy, op_busy_until => l_busy_until
    );
-   assert(l_busy = 'Y', 'expected SCHEMA_LIFECYCLE to conflict with a live SCHEMA_RUNTIME operation');
+   assert(l_busy = 'Y', 'expected SCHEMA_LIFECYCLE to conflict with a live application operation');
 
    pkg_core_operation.record_operation_step_p(l_op1, l_att1, l_tok1, 'CHECK_STEP', 'DATABASE_COMPLETE', 'evidence');
    pkg_core_operation.get_operation_steps_p(l_op1, l_steps);
@@ -124,8 +123,8 @@ BEGIN
    UPDATE core_operation SET lease_expires_at = SYSTIMESTAMP - INTERVAL '1' SECOND WHERE operation_id = l_op1;
    COMMIT;
    pkg_core_operation.begin_and_acquire_operation_p(
-      ip_primary_scope => pkg_core_operation.c_scope_schema_runtime,
-      ip_participant_scopes => varchar_tab(pkg_core_operation.application_scope_f(c_app)),
+      ip_primary_scope => pkg_core_operation.application_scope_f(c_app),
+      ip_participant_scopes => varchar_tab(pkg_core_operation.application_scope_f(c_part)),
       op_operation_id => l_op2, op_attempt_number => l_att2, op_fencing_token => l_tok2,
       op_lease_expires_at => l_exp2, op_busy => l_busy, op_busy_until => l_busy_until);
    assert(l_busy = 'N' AND l_op2 = l_op1 AND l_att2 = l_att1 + 1, 'expired lease should resume with a new attempt');
@@ -157,7 +156,7 @@ BEGIN
 
    -- The participant application scope must be free again after release.
    pkg_core_operation.begin_and_acquire_operation_p(
-      ip_primary_scope => pkg_core_operation.application_scope_f(c_app),
+      ip_primary_scope => pkg_core_operation.application_scope_f(c_part),
       op_operation_id => l_op2, op_attempt_number => l_att2, op_fencing_token => l_tok2,
       op_lease_expires_at => l_exp2, op_busy => l_busy, op_busy_until => l_busy_until
    );
