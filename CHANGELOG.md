@@ -10,6 +10,20 @@ in each release is the `ip_notes` text passed to `pkg_application.begin_deployme
 in `Deployment_Manifests/deploy.sql` and `Deployment_Manifests/releases/*/update.sql`,
 which is stored in the database itself. Keep both in sync when cutting a release.
 
+## [3.8.0] - 2027-01-01
+
+### Added
+
+- Add `PKG_CORE_SCHEMA_RUNTIME` and the schema-runtime registry
+  (`CORE_SCHEMA_RUNTIME`, `CORE_RUNTIME_REVISION`, `CORE_RUNTIME_CONTRIBUTION`,
+  `CORE_RUNTIME_REQUIREMENT`, `CORE_RUNTIME_ACK`): Core-owned authority over
+  the one dbpm runtime binding per schema, desired/active revision tracking,
+  and fenced activation/removal acknowledgement, per
+  [`docs/core-schema-runtime-architecture.md`](docs/core-schema-runtime-architecture.md).
+- Add `docs/core-schema-runtime-architecture.md` and
+  `docs/core-schema-runtime-multi-host-followup.md` (moved here from the
+  dbpm repo, which primarily specify Core's implementation).
+
 ## [3.7.0] - 2027-01-01
 
 ### Added

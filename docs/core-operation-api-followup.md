@@ -29,10 +29,10 @@ reads and fails closed on explicit `DBPM_ALLOW_*` keys; it does not currently
 expand `DBPM_LIFECYCLE=DEVELOPER` or `DISPOSABLE`, and no package manifest
 field should be introduced for target policy.
 
-A schema-wide runtime registry and acknowledgement model built on top of this
-operation API was prototyped on a development branch (`core-schema-runtime-architecture.md`)
-but held back pending a broader rethink of how much dbpm-specific runtime
-state belongs in Core; it is not part of this document and not merged here.
+The schema-wide runtime registry and acknowledgement model are specified
+separately in [`core-schema-runtime-architecture.md`](core-schema-runtime-architecture.md).
+That architecture shares the operation API, fencing, policy, and audit boundary
+defined here.
 
 ## Lifecycle capability profiles and provisioning
 
