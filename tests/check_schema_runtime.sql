@@ -19,8 +19,12 @@ DECLARE
    l_op   VARCHAR2(36);
    l_att  NUMBER;
    l_fence VARCHAR2(32);
+   l_first_attempt NUMBER;
+   l_first_fence VARCHAR2(32);
    l_exp   TIMESTAMP WITH TIME ZONE;
    l_busy  VARCHAR2(1);
+   l_conflict_type VARCHAR2(30);
+   l_conflict_id VARCHAR2(36);
    l_busy_until TIMESTAMP WITH TIME ZONE;
 
    l_rev  NUMBER;
@@ -60,15 +64,27 @@ DECLARE
 
    c_rebind_prefix CONSTANT VARCHAR2(200) := '/opt/dbpm/check_core_schema_runtime_rebind_prefix';
 
-   PROCEDURE release_if_leased
+   PROCEDURE abandon_if_leased
    IS
    BEGIN
       IF l_op IS NOT NULL THEN
-         pkg_core_operation.release_operation_lease_p(l_op, l_att, l_fence);
+         IF l_fence IS NULL THEN
+            pkg_core_operation.resume_operation_p(
+               ip_operation_id => l_op,
+               ip_expected_request_digest => 'check-schema-runtime-v1',
+               op_attempt_number => l_att, op_fencing_token => l_fence,
+               op_lease_expires_at => l_exp, op_busy => l_busy,
+               op_conflict_type => l_conflict_type,
+               op_conflicting_operation_id => l_conflict_id,
+               op_busy_until => l_busy_until
+            );
+         END IF;
+         pkg_core_operation.abandon_operation_p(l_op, l_att, l_fence,
+            'check_core_schema_runtime.sql', 'Test cleanup after failure');
       END IF;
    EXCEPTION
       WHEN OTHERS THEN NULL;
-   END release_if_leased;
+   END abandon_if_leased;
 
    PROCEDURE save_allow_reset
    IS
@@ -119,14 +135,36 @@ BEGIN
    save_allow_reset;
    save_allow_replace;
 
-   pkg_core_operation.begin_and_acquire_operation_p(
+   pkg_core_operation.start_operation_p(
       ip_primary_scope => pkg_core_operation.c_scope_schema_runtime,
       ip_participant_scopes => varchar_tab(pkg_core_operation.application_scope_f('CORE')),
+      ip_request_digest => 'check-schema-runtime-v1',
       ip_actor => 'check_core_schema_runtime.sql', ip_lease_seconds => 120,
       op_operation_id => l_op, op_attempt_number => l_att, op_fencing_token => l_fence,
-      op_lease_expires_at => l_exp, op_busy => l_busy, op_busy_until => l_busy_until
+      op_lease_expires_at => l_exp, op_busy => l_busy,
+      op_conflict_type => l_conflict_type,
+      op_conflicting_operation_id => l_conflict_id,
+      op_busy_until => l_busy_until
    );
    assert(l_busy = 'N', 'expected to acquire SCHEMA_RUNTIME scope');
+
+   -- Releasing the lease leaves the same run recoverable. Reacquire its stored
+   -- scopes by exact ID and digest before mutating the runtime registry.
+   l_first_attempt := l_att;
+   l_first_fence := l_fence;
+   pkg_core_operation.release_operation_lease_p(l_op, l_att, l_fence);
+   l_fence := NULL;
+   pkg_core_operation.resume_operation_p(
+      ip_operation_id => l_op,
+      ip_expected_request_digest => 'check-schema-runtime-v1',
+      op_attempt_number => l_att, op_fencing_token => l_fence,
+      op_lease_expires_at => l_exp, op_busy => l_busy,
+      op_conflict_type => l_conflict_type,
+      op_conflicting_operation_id => l_conflict_id,
+      op_busy_until => l_busy_until
+   );
+   assert(l_busy = 'N' AND l_att = l_first_attempt + 1 AND l_fence != l_first_fence,
+          'expected exact-ID resume to issue a new fenced attempt');
 
    -- bind
    pkg_core_schema_runtime.bind_schema_runtime_p(
@@ -206,14 +244,18 @@ BEGIN
       AND acknowledgement_type = 'VALIDATED';
    assert(l_ack_count = 1, 'expected one VALIDATED acknowledgement to be recorded');
 
-   pkg_core_operation.release_operation_lease_p(l_op, l_att, l_fence);
+   pkg_core_operation.complete_operation_p(l_op, l_att, l_fence);
    l_op := NULL;
 
    -- A requirement whose version disagrees with the desired contribution must be rejected.
-   pkg_core_operation.begin_and_acquire_operation_p(
+   pkg_core_operation.start_operation_p(
       ip_primary_scope => pkg_core_operation.c_scope_schema_runtime,
+      ip_request_digest => 'check-schema-runtime-v2',
       op_operation_id => l_op, op_attempt_number => l_att, op_fencing_token => l_fence,
-      op_lease_expires_at => l_exp, op_busy => l_busy, op_busy_until => l_busy_until
+      op_lease_expires_at => l_exp, op_busy => l_busy,
+      op_conflict_type => l_conflict_type,
+      op_conflicting_operation_id => l_conflict_id,
+      op_busy_until => l_busy_until
    );
    assert(l_busy = 'N', 'expected to reacquire SCHEMA_RUNTIME scope');
 
@@ -370,16 +412,20 @@ BEGIN
       AND binding_status = 'REMOVED';
    assert(l_ack_count = 1, 'expected the old binding to be tombstoned after rebind');
 
-   pkg_core_operation.release_operation_lease_p(l_op, l_att, l_fence);
+   pkg_core_operation.complete_operation_p(l_op, l_att, l_fence);
    l_op := NULL;
 
    -- Removal must be rejected without DBPM_ALLOW_ENVIRONMENT_RESET=Y.
    pkg_app_dict.delete_val_p('CORE', 'DBPM_ALLOW_ENVIRONMENT_RESET');
 
-   pkg_core_operation.begin_and_acquire_operation_p(
+   pkg_core_operation.start_operation_p(
       ip_primary_scope => pkg_core_operation.c_scope_schema_runtime,
+      ip_request_digest => 'check-schema-runtime-removal',
       op_operation_id => l_op, op_attempt_number => l_att, op_fencing_token => l_fence,
-      op_lease_expires_at => l_exp, op_busy => l_busy, op_busy_until => l_busy_until
+      op_lease_expires_at => l_exp, op_busy => l_busy,
+      op_conflict_type => l_conflict_type,
+      op_conflicting_operation_id => l_conflict_id,
+      op_busy_until => l_busy_until
    );
    assert(l_busy = 'N', 'expected to reacquire SCHEMA_RUNTIME scope for removal');
 
@@ -403,7 +449,7 @@ BEGIN
       ip_operation_id => l_op, ip_attempt_number => l_att, ip_fencing_token => l_fence,
       ip_revision => l_rev4, ip_generation => 'gen-removed', ip_receipt_checksum => 'chk-removed'
    );
-   pkg_core_operation.release_operation_lease_p(l_op, l_att, l_fence);
+   pkg_core_operation.complete_operation_p(l_op, l_att, l_fence);
    l_op := NULL;
 
    restore_allow_reset;
@@ -418,7 +464,7 @@ BEGIN
    DBMS_OUTPUT.PUT_LINE('PKG_CORE_SCHEMA_RUNTIME lifecycle checks passed');
 EXCEPTION
    WHEN OTHERS THEN
-      release_if_leased;
+      abandon_if_leased;
       restore_allow_reset;
       restore_allow_replace;
       RAISE;

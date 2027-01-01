@@ -10,19 +10,19 @@ AS
 -- filesystem activation. Core never reads or mutates the runtime filesystem;
 -- see docs/core-schema-runtime-architecture.md for the full design.
 --
--- Every mutating procedure here requires a fencing token from
--- PKG_CORE_OPERATION.begin_and_acquire_operation_p held under the SCHEMA_RUNTIME
--- scope (or SCHEMA_LIFECYCLE for schema-wide operations such as environment
--- reset). Callers use the module-level ip_operation_id/ip_attempt_number/
--- ip_fencing_token trio for every mutating call.
+-- Every mutating procedure here requires a current fencing token from
+-- PKG_CORE_OPERATION.start_operation_p or an exact-ID resume_operation_p.
+-- The operation must claim SCHEMA_RUNTIME (or SCHEMA_LIFECYCLE for schema-wide
+-- work). Callers pass operation ID, attempt number, and fencing token on
+-- every mutating call.
 --
 -- Typical install/upgrade flow:
---   1. begin_and_acquire_operation_p   -- SCHEMA_RUNTIME + affected APPLICATION scopes
+--   1. start_operation_p               -- SCHEMA_RUNTIME + affected APPLICATION scopes
 --   2. bind_schema_runtime_p           -- once, or to verify the existing binding
 --   3. stage_runtime_revision_p        -- submit the complete desired contribution/requirement set
 --   4. (dbpm executes database + filesystem lifecycle work)
 --   5. acknowledge_runtime_active_p    -- record the verified receipt evidence
---   6. release_operation_lease_p
+--   6. complete_operation_p            -- after verified work; release alone remains recoverable
 --
 -- Contributions and requirements are submitted as JSON arrays, validated
 -- completely inside Core before any state changes:

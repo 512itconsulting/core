@@ -260,7 +260,6 @@ AS
       UPDATE core_schema_runtime
          SET desired_revision     = l_revision
            , transition_status    = ip_transition_status
-           , current_operation_id = ip_operation_id
            , updated_at           = SYSTIMESTAMP
        WHERE runtime_id = l_runtime_id;
 

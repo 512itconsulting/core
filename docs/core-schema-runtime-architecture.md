@@ -14,13 +14,12 @@ introduced as the only supported model, without a dual-format transition or a
 legacy migration contract.
 
 This document originated in the dbpm repo; it moved here because it
-primarily specifies Core's implementation, most of which now exists (Core
-3.6.0: `PKG_CORE_OPERATION`, `PKG_CORE_SCHEMA_RUNTIME`, and the `CORE_`-prefixed
-tables described below — table and package names here are illustrative per
-the original design and were not updated to the as-built `CORE_` prefix; see
-the Core repo's `Tables/` and `Packages/` directories for actual names). A
-stub remains at `dbpm/docs/core-schema-runtime-architecture.md` pointing back
-to this copy.
+primarily specifies Core's implementation. Core 3.6.0 supplies
+`PKG_CORE_OPERATION`; this branch adds `PKG_CORE_SCHEMA_RUNTIME` and the
+`CORE_`-prefixed runtime tables for 3.7.0. Table and package names below
+remain illustrative; the Core repo's `Tables/` and `Packages/` directories
+contain the as-built names. A stub at
+`dbpm/docs/core-schema-runtime-architecture.md` points back to this copy.
 
 ## Decision
 
@@ -175,7 +174,6 @@ One row for the schema's current runtime binding.
 | `active_receipt_checksum` | Receipt checksum acknowledged for the active generation. |
 | `transition_status` | State of the desired transition: `IDLE`, `PENDING`, `REMOVAL_PENDING`, or `FAILED`. |
 | `reachability_status` | Latest host observation: `UNKNOWN`, `REACHABLE`, or `UNREACHABLE`. |
-| `current_operation_id` | Operation responsible for the pending transition. |
 | `last_acknowledged_at` | Timestamp of the latest valid host acknowledgement. |
 | `created_at`, `updated_at` | Core audit timestamps. |
 
@@ -324,14 +322,13 @@ exposes from `desired_revision` or the latest revision status alone.
 
 ## Entity relationship diagram
 
-Reflects the tables as implemented in Core 3.6.0 (`CORE_`-prefixed; see
-`Tables/` for the authoritative DDL). Dashed lines carry real information —
-`operation_id`/`attempt_number` are stored as evidence of which fenced
-operation authorized a row, but are deliberately **not** foreign-key
-constrained back to `CORE_OPERATION`, since operation rows are reused and
-re-fenced across resumed attempts rather than retained as permanent history.
+Reflects Core 3.6.0 operation tables and this branch's runtime tables; see
+`Tables/` for the authoritative DDL. Core retains one operation row per run.
+`CORE_OPERATION_REQUESTED_SCOPE` retains its immutable scope set, while
+`CORE_OPERATION_SCOPE` contains only live lease claims. Dashed lines show
+runtime evidence that records an operation ID without a foreign key.
 `CORE_OPERATION_LOCK` is a single-row serialization gate with no foreign
-keys in either direction and is omitted below for that reason.
+keys in either direction and is omitted below.
 
 ```mermaid
 erDiagram
@@ -341,10 +338,17 @@ erDiagram
 
     CORE_OPERATION {
         varchar2 operation_id PK
-        varchar2 primary_scope UK
-        varchar2 operation_status
+        varchar2 primary_scope
+        varchar2 lifecycle_status
+        varchar2 request_digest
         integer attempt_number
         varchar2 fencing_token
+    }
+
+    CORE_OPERATION_REQUESTED_SCOPE {
+        varchar2 operation_id PK
+        varchar2 scope_key PK
+        varchar2 is_primary
     }
 
     CORE_OPERATION_SCOPE {
@@ -411,15 +415,8 @@ erDiagram
         varchar2 acknowledgement_type
     }
 
-    CORE_CAPABILITY_AUDIT {
-        integer audit_id PK
-        varchar2 capability_key
-        varchar2 old_value
-        varchar2 new_value
-        varchar2 actor
-    }
-
-    CORE_OPERATION ||--o{ CORE_OPERATION_SCOPE : claims
+    CORE_OPERATION ||--o{ CORE_OPERATION_REQUESTED_SCOPE : "retains scope set"
+    CORE_OPERATION ||--o{ CORE_OPERATION_SCOPE : "holds live claims"
     CORE_OPERATION ||--o{ CORE_OPERATION_STEP : "records evidence for"
     CORE_SCHEMA_RUNTIME ||--o{ CORE_RUNTIME_REVISION : "has desired revisions"
     CORE_SCHEMA_RUNTIME ||--o{ CORE_SCHEMA_RUNTIME_AUDIT : "bind/rebind history"
@@ -432,10 +429,6 @@ erDiagram
     CORE_OPERATION ||..o{ CORE_SCHEMA_RUNTIME_AUDIT : "authorized (evidence only, no FK)"
     CORE_OPERATION ||..o{ CORE_RUNTIME_ACK : "authorized (evidence only, no FK)"
 ```
-
-`CORE_CAPABILITY_AUDIT` has no foreign keys of its own — it audits
-`DBPM_ALLOW_*`/`DBPM_LIFECYCLE` changes in the pre-existing `APP_DICTIONARY`
-table by key name, independent of any runtime or operation.
 
 ## Runtime ownership and composition
 
@@ -502,7 +495,8 @@ names may follow Core conventions; examples below describe behavior.
 ```text
 get_schema_runtime
 bind_schema_runtime
-begin_and_acquire_operation
+start_operation
+resume_operation
 stage_runtime_revision
 get_runtime_revision
 acknowledge_runtime_active
@@ -514,6 +508,8 @@ list_runtime_requirements
 renew_operation_lease
 record_operation_step
 release_operation_lease
+complete_operation
+abandon_operation
 ```
 
 ### `bind_schema_runtime`
@@ -651,8 +647,8 @@ different binding token is the wrong runtime and must fail closed.
 
 ## Core transaction and concurrency requirements
 
-Runtime state transitions must use the same Core-owned operation API planned in
-[`core-operation-api-followup.md`](core-operation-api-followup.md).
+Runtime state transitions use the implemented Core operation contract in
+[`core-operation-recovery-contract.md`](core-operation-recovery-contract.md).
 
 - Beginning the schema operation and acquiring its first lease must be atomic.
 - Runtime revision staging must be fenced by operation attempt and token.
@@ -673,17 +669,16 @@ Runtime state transitions must use the same Core-owned operation API planned in
   activation is still, at the filesystem level, the same idempotent hook
   execution model applied to a larger contribution set.
 
-The schema-wide runtime means application-scoped operation slots are
-insufficient for mutations that change aggregate runtime state. Core needs a
-schema-runtime operation scope so two otherwise unrelated application installs
-cannot concurrently publish incompatible revisions of the same prefix.
+The schema-wide runtime means application scopes alone are insufficient for
+mutations that change aggregate runtime state. Core's `SCHEMA_RUNTIME` scope
+prevents two otherwise unrelated application installs from concurrently
+publishing incompatible revisions of the same prefix.
 
 ### Lease scopes and conflict hierarchy
 
-Current dbpm (`db.py`) keys `begin_operation`/`acquire_operation_lease` by
-`application_name`. Core must extend that model with explicit hierarchical
-conflicts rather than asking dbpm to select one unrelated scope and assuming
-the scopes never overlap.
+Core 3.6.0 already supports explicit hierarchical scopes and atomic claims.
+dbpm chooses the complete scope set for its proposed work; Core validates and
+claims that set and enforces conflicts with live and recoverable operations.
 
 | Scope | Protects | Conflicts with |
 | --- | --- | --- |
@@ -691,9 +686,12 @@ the scopes never overlap.
 | `SCHEMA_RUNTIME` | The aggregate schema runtime and its desired revision. | `SCHEMA_LIFECYCLE` and another schema-runtime mutation. |
 | `APPLICATION:<name>` | One application's database state. | `SCHEMA_LIFECYCLE` and another mutation of the same application. |
 
-The atomic `begin_and_acquire_operation` API should accept the primary scope
-and all participant application scopes, validate their conflicts, and claim
-them as one operation. Core must use a deterministic claim order internally so
+`start_operation_p` accepts the primary scope, all participant scopes, and an
+optional request digest, then claims the scopes as one new operation.
+`resume_operation_p` reacquires the stored scope set by exact operation ID and
+matching digest. Releasing a lease leaves the operation recoverable; callers
+must call `complete_operation_p` after verifying the work or explicitly
+`abandon_operation_p` with a reason. Core uses a deterministic claim order so
 multi-application graph operations cannot deadlock.
 
 The operational rules are:
@@ -708,9 +706,10 @@ The operational rules are:
   scopes, or conservatively claims `SCHEMA_LIFECYCLE` when Core cannot express
   that participant set safely.
 
-The scope decision and participant validation must be based on the current and
-proposed graph supplied to Core's authoritative operation API, not on an
-untrusted caller flag saying that an operation is database-only.
+dbpm derives the scope set from the current and proposed graph and verifies it
+against Core's stored scopes on recovery. Core validates scope syntax and
+conflicts, but does not interpret the runtime graph or a caller's database-only
+flag.
 
 ## Authority model
 
@@ -804,7 +803,7 @@ anonymous PL/SQL blocks.
 ## Core implementation sequence
 
 1. Finalize the logical table and constraint design.
-2. Add the schema-runtime operation scope to Core's atomic lease API.
+2. Use Core's existing `SCHEMA_RUNTIME` scope and start/resume operation API.
 3. Implement runtime binding and query procedures.
 4. Implement immutable revision, contribution, and requirement staging.
 5. Implement fenced acknowledgement and removal transitions.
