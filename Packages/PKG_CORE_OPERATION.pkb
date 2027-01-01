@@ -94,7 +94,9 @@ CREATE OR REPLACE PACKAGE BODY PKG_CORE_OPERATION AS
                             OR ip_scopes(i) = c_scope_schema_lifecycle)
                      ORDER BY o.created_at, o.operation_id)
              WHERE ROWNUM = 1;
-            op_busy := 'Y'; op_conflict_type := 'RECOVERABLE'; RETURN;
+            op_busy := 'Y'; op_conflict_type := 'RECOVERABLE';
+            op_busy_until := NULL;
+            RETURN;
          EXCEPTION WHEN NO_DATA_FOUND THEN NULL;
          END;
       END LOOP;
@@ -102,13 +104,17 @@ CREATE OR REPLACE PACKAGE BODY PKG_CORE_OPERATION AS
 
    PROCEDURE claim_scopes_p(ip_operation_id IN VARCHAR2, ip_primary_scope IN VARCHAR2,
                             ip_scopes IN VARCHAR_TAB) IS
+      l_sorted_scopes VARCHAR_TAB;
    BEGIN
-      FOR i IN 1 .. ip_scopes.COUNT LOOP
+      SELECT column_value BULK COLLECT INTO l_sorted_scopes
+        FROM TABLE(ip_scopes)
+       ORDER BY NLSSORT(column_value, 'NLS_SORT=BINARY');
+      FOR i IN 1 .. l_sorted_scopes.COUNT LOOP
          -- Expired claims have no effective holder. The global gate serializes reclamation.
-         DELETE FROM core_operation_scope WHERE scope_key = ip_scopes(i);
+         DELETE FROM core_operation_scope WHERE scope_key = l_sorted_scopes(i);
          INSERT INTO core_operation_scope(scope_key, operation_id, is_primary)
-         VALUES (ip_scopes(i), ip_operation_id,
-                 CASE WHEN ip_scopes(i) = ip_primary_scope THEN 'Y' ELSE 'N' END);
+         VALUES (l_sorted_scopes(i), ip_operation_id,
+                 CASE WHEN l_sorted_scopes(i) = ip_primary_scope THEN 'Y' ELSE 'N' END);
       END LOOP;
    END;
 

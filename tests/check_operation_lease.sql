@@ -58,7 +58,8 @@ BEGIN
    pkg_core_operation.record_operation_step_p(l_id,l_attempt,l_token,'DATABASE','COMPLETE','evidence');
    pkg_core_operation.release_operation_lease_p(l_id,l_attempt,l_token);
    start_p(l_part);
-   assert(l_busy='Y' AND l_type='RECOVERABLE' AND l_conflict_id=l_id, 'released lease retains reservation');
+   assert(l_busy='Y' AND l_type='RECOVERABLE' AND l_conflict_id=l_id
+          AND l_until IS NULL, 'released lease retains reservation');
    BEGIN
       pkg_core_operation.resume_operation_p(l_id,NULL,'test',60,l_attempt2,l_token2,
          l_expiry,l_busy,l_type,l_conflict_id,l_until);
@@ -90,7 +91,8 @@ BEGIN
    COMMIT;
    l_attempt := l_attempt2; l_token := l_token2;
    start_p(l_part);
-   assert(l_busy='Y' AND l_type='RECOVERABLE' AND l_conflict_id=l_id,
+   assert(l_busy='Y' AND l_type='RECOVERABLE' AND l_conflict_id=l_id
+          AND l_until IS NULL,
           'expired lease retains reservation');
    BEGIN
       pkg_core_operation.record_operation_step_p(l_id,l_attempt,l_token,'EXPIRED','X');

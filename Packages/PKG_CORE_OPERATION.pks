@@ -8,7 +8,7 @@ CREATE OR REPLACE PACKAGE PKG_CORE_OPERATION AS
    FUNCTION application_scope_f(ip_application_name IN VARCHAR2) RETURN VARCHAR2;
 
    -- Every successful start creates a distinct ID. A busy result creates nothing.
-   -- Conflict type is LIVE_LEASE or RECOVERABLE; the latter may have no expiry.
+   -- Conflict type is LIVE_LEASE or RECOVERABLE; busy_until is NULL for RECOVERABLE.
    PROCEDURE start_operation_p
    (
       ip_primary_scope IN VARCHAR2
