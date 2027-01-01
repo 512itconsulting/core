@@ -78,6 +78,18 @@ AS
    );
 
 /**
+ * @description Returns recorded steps across all attempts in attempt and time order.
+ * Columns, in order: attempt_number NUMBER, step_name VARCHAR2,
+ * step_status VARCHAR2, detail VARCHAR2, recorded_at TIMESTAMP WITH TIME ZONE.
+ * The caller closes the returned cursor. Does not mutate operation state.
+ */
+   PROCEDURE get_operation_steps_p
+   (
+      ip_operation_id IN VARCHAR2
+    , op_steps        OUT SYS_REFCURSOR
+   );
+
+/**
  * @description Raises an assertion error unless ip_operation_id/ip_attempt_number/
  * ip_fencing_token identify the current, active, unexpired lease. Callable by
  * other Core packages that need to verify a caller-presented fence before a
