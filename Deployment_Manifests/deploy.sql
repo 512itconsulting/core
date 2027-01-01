@@ -1,7 +1,7 @@
 SET DEFINE ON
 DEFINE APPLICATION_NAME = 'CORE'
 DEFINE DEPLOY_VERSION_MAJOR = '3'
-DEFINE DEPLOY_VERSION_MINOR = '6'
+DEFINE DEPLOY_VERSION_MINOR = '7'
 DEFINE DEPLOY_VERSION_PATCH = '0'
 DEFINE DEPLOY_COMMIT_HASH = '&&1'
 
@@ -79,6 +79,7 @@ Prompt Creating Tables
 @@../Tables/CORE_OPERATION_SCOPE.sql
 @@../Tables/CORE_OPERATION_STEP.sql
 @@../Tables/CORE_OPERATION_LOCK.sql
+@@../Tables/CORE_CAPABILITY_AUDIT.sql
 
 INSERT INTO core_operation_lock (lock_id) VALUES ('X');
 
@@ -128,6 +129,14 @@ BEGIN
       --, ip_redeploy_curr_okay => TRUE
       , ip_notes =>
 Q'{
+3.7.0
+* Add PKG_APP_DICT.set_capability_p, apply_lifecycle_profile_p, and
+  get_lifecycle_capabilities_p: Core-owned administration for the five
+  DBPM_ALLOW_* lifecycle capability keys and DEVELOPER/DISPOSABLE profile
+  expansion, audited in the new CORE_CAPABILITY_AUDIT table, per
+  docs/core-operation-api-followup.md's "Lifecycle capability profiles and
+  provisioning" section. DBPM_ALLOW_ENVIRONMENT_RESET is never implied by
+  either profile, and DBPM_ALLOW_GRAPH_RESET is granted only by DISPOSABLE
 3.6.0
 * Add PKG_CORE_OPERATION: Core-owned fenced operation leases, replacing the
   transitional APP_DICTIONARY-based DBPM_OP_* scheme with a supported API
@@ -215,6 +224,8 @@ EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', i
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_SCOPE' , ip_object_type => pkg_application.c_object_type_table);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_STEP'  , ip_object_type => pkg_application.c_object_type_table);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_LOCK'  , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_CAPABILITY_AUDIT'     , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_CAPABILITY_AUDIT_SEQ' , ip_object_type => pkg_application.c_object_type_sequence);
 --PROCEDURES
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'ASSERT'           , ip_object_type => pkg_application.c_object_type_procedure);
 --TYPES

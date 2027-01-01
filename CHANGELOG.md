@@ -10,6 +10,19 @@ in each release is the `ip_notes` text passed to `pkg_application.begin_deployme
 in `Deployment_Manifests/deploy.sql` and `Deployment_Manifests/releases/*/update.sql`,
 which is stored in the database itself. Keep both in sync when cutting a release.
 
+## [3.7.0] - 2027-01-01
+
+### Added
+
+- Add `PKG_APP_DICT.set_capability_p`, `apply_lifecycle_profile_p`, and
+  `get_lifecycle_capabilities_p`: Core-owned administration for the five
+  `DBPM_ALLOW_*` lifecycle capability keys and `DEVELOPER`/`DISPOSABLE`
+  profile expansion, audited in the new `CORE_CAPABILITY_AUDIT` table, per
+  [`docs/core-operation-api-followup.md`](docs/core-operation-api-followup.md)'s
+  "Lifecycle capability profiles and provisioning" section.
+  `DBPM_ALLOW_ENVIRONMENT_RESET` is never implied by either profile, and
+  `DBPM_ALLOW_GRAPH_RESET` is granted only by `DISPOSABLE`.
+
 ## [3.6.0] - 2026-12-31
 
 ### Added
