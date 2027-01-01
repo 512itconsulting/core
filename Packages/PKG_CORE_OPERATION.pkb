@@ -32,6 +32,7 @@ AS
    IS
    BEGIN
       assert(ip_application_name IS NOT NULL, 'ip_application_name is required');
+      assert(LENGTH(ip_application_name) <= 48 AND REGEXP_LIKE(ip_application_name, '^[A-Za-z][A-Za-z0-9_$#]*$'), 'Invalid application scope name');
       RETURN c_scope_application_prefix || UPPER(ip_application_name);
    END application_scope_f;
 
@@ -62,6 +63,10 @@ AS
       l_found          BOOLEAN;
    BEGIN
       assert(ip_primary_scope IS NOT NULL, 'ip_primary_scope is required');
+      assert(ip_primary_scope IN (c_scope_schema_lifecycle, c_scope_schema_runtime)
+             OR (SUBSTR(ip_primary_scope, 1, LENGTH(c_scope_application_prefix)) = c_scope_application_prefix
+                 AND ip_primary_scope = application_scope_f(SUBSTR(ip_primary_scope, LENGTH(c_scope_application_prefix) + 1))),
+             'Invalid primary scope');
       assert(
           ip_lease_seconds BETWEEN c_lease_seconds_min AND c_lease_seconds_max
         , 'ip_lease_seconds must be between '||c_lease_seconds_min||' and '||c_lease_seconds_max
@@ -69,17 +74,18 @@ AS
 
       op_busy := 'N';
 
-      SELECT lock_id
-        INTO l_dummy
-        FROM core_operation_lock
-       WHERE lock_id = 'X'
-         FOR UPDATE;
-
       -- Build the deduplicated set of scopes this operation must hold.
       l_scopes.EXTEND;
       l_scopes(l_scopes.LAST) := ip_primary_scope;
       IF ip_participant_scopes IS NOT NULL THEN
          FOR i IN 1 .. ip_participant_scopes.COUNT LOOP
+            assert(ip_participant_scopes(i) IS NOT NULL, 'Participant scope is required');
+            assert(ip_primary_scope = c_scope_schema_lifecycle OR ip_participant_scopes(i) != c_scope_schema_lifecycle,
+                   'SCHEMA_LIFECYCLE requires a SCHEMA_LIFECYCLE primary scope');
+            assert(ip_participant_scopes(i) IN (c_scope_schema_lifecycle, c_scope_schema_runtime)
+                   OR (SUBSTR(ip_participant_scopes(i), 1, LENGTH(c_scope_application_prefix)) = c_scope_application_prefix
+                       AND ip_participant_scopes(i) = application_scope_f(SUBSTR(ip_participant_scopes(i), LENGTH(c_scope_application_prefix) + 1))),
+                   'Invalid participant scope');
             l_found := FALSE;
             FOR j IN 1 .. l_scopes.COUNT LOOP
                IF l_scopes(j) = ip_participant_scopes(i) THEN
@@ -92,6 +98,12 @@ AS
             END IF;
          END LOOP;
       END IF;
+
+      SELECT lock_id
+        INTO l_dummy
+        FROM core_operation_lock
+       WHERE lock_id = 'X'
+         FOR UPDATE;
 
       -- Resume the existing operation for this primary scope, or create one.
       BEGIN
@@ -278,6 +290,23 @@ AS
       WHEN NO_DATA_FOUND THEN
          NULL;
    END get_current_operation_p;
+
+   PROCEDURE get_operation_steps_p
+   (
+      ip_operation_id IN VARCHAR2
+    , op_steps        OUT SYS_REFCURSOR
+   )
+   IS
+      l_count NUMBER;
+   BEGIN
+      SELECT COUNT(*) INTO l_count FROM core_operation WHERE operation_id = ip_operation_id;
+      assert(l_count = 1, 'Unknown operation_id');
+      OPEN op_steps FOR
+         SELECT attempt_number, step_name, step_status, detail, recorded_at
+           FROM core_operation_step
+          WHERE operation_id = ip_operation_id
+          ORDER BY attempt_number, recorded_at, step_name;
+   END get_operation_steps_p;
 
 
 
