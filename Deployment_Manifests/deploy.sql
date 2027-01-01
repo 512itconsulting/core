@@ -1,7 +1,7 @@
 SET DEFINE ON
 DEFINE APPLICATION_NAME = 'CORE'
 DEFINE DEPLOY_VERSION_MAJOR = '3'
-DEFINE DEPLOY_VERSION_MINOR = '7'
+DEFINE DEPLOY_VERSION_MINOR = '8'
 DEFINE DEPLOY_VERSION_PATCH = '0'
 DEFINE DEPLOY_COMMIT_HASH = '&&1'
 
@@ -80,6 +80,12 @@ Prompt Creating Tables
 @@../Tables/CORE_OPERATION_STEP.sql
 @@../Tables/CORE_OPERATION_LOCK.sql
 @@../Tables/CORE_DICT_FLAG_AUDIT.sql
+@@../Tables/CORE_SCHEMA_RUNTIME.sql
+@@../Tables/CORE_SCHEMA_RUNTIME_AUDIT.sql
+@@../Tables/CORE_RUNTIME_REVISION.sql
+@@../Tables/CORE_RUNTIME_CONTRIBUTION.sql
+@@../Tables/CORE_RUNTIME_REQUIREMENT.sql
+@@../Tables/CORE_RUNTIME_ACK.sql
 
 INSERT INTO core_operation_lock (lock_id) VALUES ('X');
 
@@ -100,6 +106,7 @@ Prompt Creating Package Specifications
 @@../Packages/PKG_STRING.pks
 @@../Packages/PKG_TRACE.pks
 @@../Packages/PKG_CORE_OPERATION.pks
+@@../Packages/PKG_CORE_SCHEMA_RUNTIME.pks
 
 --Package Bodies
 Prompt Creating Package Bodies
@@ -109,6 +116,7 @@ Prompt Creating Package Bodies
 @@../Packages/PKG_STRING.pkb
 @@../Packages/PKG_TRACE.pkb
 @@../Packages/PKG_CORE_OPERATION.pkb
+@@../Packages/PKG_CORE_SCHEMA_RUNTIME.pkb
 
 --Metadata
 Prompt Deploying Metadata
@@ -129,6 +137,13 @@ BEGIN
       --, ip_redeploy_curr_okay => TRUE
       , ip_notes =>
 Q'{
+3.8.0
+* Add PKG_CORE_SCHEMA_RUNTIME and the schema-runtime registry
+  (CORE_SCHEMA_RUNTIME, CORE_RUNTIME_REVISION, CORE_RUNTIME_CONTRIBUTION,
+  CORE_RUNTIME_REQUIREMENT, CORE_RUNTIME_ACK): Core-owned authority over the
+  one dbpm runtime binding per schema, desired/active revision tracking, and
+  fenced activation/removal acknowledgement, per
+  docs/core-schema-runtime-architecture.md
 3.7.0
 * Add PKG_APP_DICT.set_governed_flag_p and apply_flag_profile_p: a generic
   Y/N dictionary-flag administration primitive, validated against a
@@ -228,6 +243,14 @@ EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', i
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_OPERATION_LOCK'  , ip_object_type => pkg_application.c_object_type_table);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_DICT_FLAG_AUDIT'     , ip_object_type => pkg_application.c_object_type_table);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_DICT_FLAG_AUDIT_SEQ' , ip_object_type => pkg_application.c_object_type_sequence);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_SCHEMA_RUNTIME'          , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_SCHEMA_RUNTIME_AUDIT'    , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_SCHEMA_RUNTIME_AUDIT_SEQ', ip_object_type => pkg_application.c_object_type_sequence);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_RUNTIME_REVISION'        , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_RUNTIME_CONTRIBUTION'    , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_RUNTIME_REQUIREMENT'     , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_RUNTIME_ACK' , ip_object_type => pkg_application.c_object_type_table);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'CORE_RUNTIME_ACK_SEQ', ip_object_type => pkg_application.c_object_type_sequence);
 --PROCEDURES
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'ASSERT'           , ip_object_type => pkg_application.c_object_type_procedure);
 --TYPES
@@ -246,6 +269,8 @@ EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', i
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_TRACE'  , ip_object_type => pkg_application.c_object_type_package_body);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_CORE_OPERATION'  , ip_object_type => pkg_application.c_object_type_package);
 EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_CORE_OPERATION'  , ip_object_type => pkg_application.c_object_type_package_body);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_CORE_SCHEMA_RUNTIME'      , ip_object_type => pkg_application.c_object_type_package);
+EXEC pkg_application.add_object_p(ip_application_name => '&&APPLICATION_NAME', ip_object_name => 'PKG_CORE_SCHEMA_RUNTIME'      , ip_object_type => pkg_application.c_object_type_package_body);
 --SYS PRIVS
 --EXEC pkg_application.add_sys_priv_p(ip_application_name => '&&APPLICATION_NAME', ip_privilege => 'SELECT ANY DICTIONARY');
 --
