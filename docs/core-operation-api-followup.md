@@ -22,11 +22,12 @@ leases, fencing, attempts, and evidence behind a supported Core package API.
 dbpm should orchestrate the lifecycle but should not own Core's transactional
 state-management rules or depend on the physical layout of Core tables.
 
-This follow-up also owns the Core-side administration and profile expansion
-needed to make the lifecycle capability model convenient to configure. dbpm
-already reads and fails closed on explicit `DBPM_ALLOW_*` keys; it does not
-currently expand `DBPM_LIFECYCLE=DEVELOPER` or `DISPOSABLE`, and no package
-manifest field should be introduced for target policy.
+This follow-up also owns the generic Core-side administration primitive that
+makes the lifecycle capability model convenient to configure, without Core
+itself knowing dbpm's specific key names or profile meanings. dbpm already
+reads and fails closed on explicit `DBPM_ALLOW_*` keys; it does not currently
+expand `DBPM_LIFECYCLE=DEVELOPER` or `DISPOSABLE`, and no package manifest
+field should be introduced for target policy.
 
 A schema-wide runtime registry and acknowledgement model built on top of this
 operation API was prototyped on a development branch (`core-schema-runtime-architecture.md`)
@@ -35,8 +36,21 @@ state belongs in Core; it is not part of this document and not merged here.
 
 ## Lifecycle capability profiles and provisioning
 
-Core remains authoritative for target policy. Its supported administrative
-surface must provision and audit these explicit keys:
+Core's role here is narrower than it first looks: Core owns a generic,
+audited, lock-gated Y/N dictionary-flag primitive
+(`pkg_app_dict.set_governed_flag_p`/`apply_flag_profile_p`); it is dbpm, not
+Core, that owns the specific `DBPM_ALLOW_*` vocabulary and what
+`DBPM_LIFECYCLE=DEVELOPER`/`DISPOSABLE` expand to. Core never hardcodes these
+key names or profile meanings — a dbpm administration wrapper (or any other
+caller) supplies them at call time via `ip_allowed_keys` and
+`ip_keys`/`ip_values`. This keeps `pkg_app_dict` a domain-agnostic utility
+package rather than one that bakes in one consumer's policy vocabulary, and
+matches the boundary elsewhere in this document: dbpm owns deployment mode
+and target-policy semantics; Core owns the mechanism that enforces and
+audits a lock-gated change no matter whose policy it is.
+
+dbpm's own administration surface (a script or wrapper, not a Core package)
+is expected to:
 
 ```text
 DBPM_ALLOW_MUTABLE_SOURCE
@@ -46,29 +60,32 @@ DBPM_ALLOW_GRAPH_RESET
 DBPM_ALLOW_ENVIRONMENT_RESET
 ```
 
-`DBPM_LIFECYCLE=DEVELOPER` and `DBPM_LIFECYCLE=DISPOSABLE` are convenience
-profiles over those keys, not additional permissions and not package manifest
-attributes. The Core implementation should expand a selected profile into the
-corresponding explicit values through the same authoritative configuration
-path dbpm reads. dbpm must continue enforcing only the resulting explicit
-capabilities so profile use and individually managed keys cannot diverge into
-parallel policy paths.
+call `set_governed_flag_p` with these five keys as its `ip_allowed_keys`, and
+expand `DBPM_LIFECYCLE=DEVELOPER`/`DISPOSABLE` into the corresponding
+`ip_keys`/`ip_values` pairs passed to `apply_flag_profile_p`, rather than
+Core knowing what a profile is. dbpm must continue enforcing only the
+resulting explicit capabilities (as read back through `pkg_app_dict.get_val_f`)
+so profile use and individually managed keys cannot diverge into parallel
+policy paths.
 
 Before implementation, reconcile the final profile mapping with the design's
 larger-blast-radius rule: graph reset and environment reset must retain the
 explicit grants required by
 [`development-lifecycle-design.md`](https://github.com/512itconsulting/dbpm/blob/main/docs/development-lifecycle-design.md#option-3-add-a-policy-gated-development-reset-workflow)
 (dbpm repo),
-and environment reset must never be implied by either convenience profile.
+and environment reset must never be implied by either convenience profile —
+dbpm's wrapper enforces this by simply never including
+`DBPM_ALLOW_ENVIRONMENT_RESET` in a profile's `ip_keys`, not by asking Core to
+know the rule.
 
-Core's administration mechanism must:
+Core's generic mechanism must:
 
-- restrict capability mutation through Core's existing administrative model;
-- validate values and reject unknown profiles or non-`Y`/`N` capability data;
-- record actor, time, previous value, and new value for every policy change;
-- expose the effective explicit keys through a supported read API; and
-- ensure `DEPLOY_LOCKED=Y` remains authoritative over every lifecycle profile
-  and capability.
+- restrict flag mutation through Core's existing administrative model;
+- validate every key against the caller-supplied allowed list and reject a
+  non-`Y`/`N` value;
+- record actor, time, previous value, and new value for every change; and
+- ensure `DEPLOY_LOCKED=Y` remains authoritative over setting any flag to its
+  caller-designated gated value, whatever that flag is.
 
 ## Why this should move into Core
 

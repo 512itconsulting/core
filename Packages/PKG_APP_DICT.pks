@@ -1,23 +1,16 @@
 CREATE OR REPLACE PACKAGE PKG_APP_DICT
 AS
 --Usage:
--- Lifecycle capability keys and profiles (DBPM_ALLOW_*, DBPM_LIFECYCLE) are
--- provisioned here, per docs/core-operation-api-followup.md's "Lifecycle
--- capability profiles and provisioning" section. DEPLOY_LOCKED remains
--- authoritative over every capability and profile: granting (Y) any
--- capability, or applying a profile, requires DEPLOY_LOCKED=N. Revoking (N)
--- is always allowed. DBPM_ALLOW_ENVIRONMENT_RESET is never implied by a
--- profile and must always be granted as its own explicit key.
+-- Generic APP_DICTIONARY access, plus a generic governed-flag primitive:
+-- validate a key against a caller-supplied allowed list, gate setting it to
+-- a caller-supplied "risky" value behind DEPLOY_LOCKED=N, and audit every
+-- change in CORE_DICT_FLAG_AUDIT. PKG_APP_DICT never hardcodes a specific
+-- key name or profile meaning (e.g. dbpm's DBPM_ALLOW_* keys or its
+-- DEVELOPER/DISPOSABLE lifecycle profiles) -- callers supply their own
+-- vocabulary via ip_allowed_keys and ip_keys/ip_values. See
+-- docs/core-operation-api-followup.md's "Lifecycle capability profiles and
+-- provisioning" section for dbpm's specific use of this primitive.
 --------------------------------------------------------------------------------
-   c_capability_mutable_source     CONSTANT app_dictionary.key%TYPE := 'DBPM_ALLOW_MUTABLE_SOURCE';
-   c_capability_same_version_replace CONSTANT app_dictionary.key%TYPE := 'DBPM_ALLOW_SAME_VERSION_REPLACE';
-   c_capability_runtime_replace    CONSTANT app_dictionary.key%TYPE := 'DBPM_ALLOW_RUNTIME_REPLACE';
-   c_capability_graph_reset        CONSTANT app_dictionary.key%TYPE := 'DBPM_ALLOW_GRAPH_RESET';
-   c_capability_environment_reset  CONSTANT app_dictionary.key%TYPE := 'DBPM_ALLOW_ENVIRONMENT_RESET';
-
-   c_lifecycle_profile_developer   CONSTANT app_dictionary.value%TYPE := 'DEVELOPER';
-   c_lifecycle_profile_disposable  CONSTANT app_dictionary.value%TYPE := 'DISPOSABLE';
-
    FUNCTION exists_f( ip_application IN app_dictionary.application_name%TYPE
                     , ip_key IN app_dictionary.key%TYPE )
       RETURN BOOLEAN;
@@ -48,49 +41,55 @@ AS
       );
 
 /**
- * @description Sets one of the five explicit DBPM_ALLOW_* lifecycle
- * capability keys under CORE, validating the key is one of the five known
- * keys and the value is Y or N. Granting (Y) requires DEPLOY_LOCKED=N;
- * revoking (N) is always allowed regardless of lock status. Every call is
- * recorded in CORE_CAPABILITY_AUDIT with the actor, previous value, and new
+ * @description Sets one Y/N governed flag in an application's dictionary.
+ * ip_key is validated against the caller-supplied ip_allowed_keys, so an
+ * unrecognized key fails loudly instead of silently doing nothing; Core
+ * itself does not know what any key means. Setting the flag to ip_gate_value
+ * (default 'Y') requires DEPLOY_LOCKED=N for the CORE application; setting
+ * it to any other value is always allowed. Every call is recorded in
+ * CORE_DICT_FLAG_AUDIT with the application, actor, previous value, and new
  * value. Commits.
- * @param ip_key One of the five DBPM_ALLOW_* keys; see the c_capability_*
- * constants.
+ * @param ip_allowed_keys The complete set of valid keys for this call; an
+ * ip_key outside this list is rejected.
+ * @param ip_gate_value The value that requires DEPLOY_LOCKED=N to set, e.g.
+ * 'Y' for an allow-flag guarding a destructive capability. Any other value
+ * is always permitted, matching the usual "revoke is always allowed" shape.
  */
-   PROCEDURE set_capability_p
-      ( ip_key   IN app_dictionary.key%TYPE
-      , ip_value IN app_dictionary.value%TYPE
-      , ip_actor IN app_dictionary.value%TYPE DEFAULT NULL
-      , ip_note  IN app_dictionary.note%TYPE DEFAULT NULL
+   PROCEDURE set_governed_flag_p
+      ( ip_application  IN app_dictionary.application_name%TYPE
+      , ip_key          IN app_dictionary.key%TYPE
+      , ip_value        IN app_dictionary.value%TYPE
+      , ip_allowed_keys IN VARCHAR_TAB
+      , ip_gate_value   IN app_dictionary.value%TYPE DEFAULT 'Y'
+      , ip_actor        IN app_dictionary.value%TYPE DEFAULT NULL
+      , ip_note         IN app_dictionary.note%TYPE DEFAULT NULL
       );
 
 /**
- * @description Expands a DEVELOPER or DISPOSABLE lifecycle profile into its
- * documented explicit DBPM_ALLOW_* keys (see development-lifecycle-design.md
- * for the target-class table) and records DBPM_LIFECYCLE=<profile> for
- * informational display. Requires DEPLOY_LOCKED=N, same as set_capability_p.
- * Never grants DBPM_ALLOW_ENVIRONMENT_RESET, and never grants
- * DBPM_ALLOW_GRAPH_RESET for DEVELOPER — both remain explicit-grant-only
- * regardless of profile. Every resulting key change is individually audited
- * via set_capability_p. Commits.
+ * @description Applies a caller-named, caller-defined set of governed-flag
+ * grants as one profile: every ip_keys(i)/ip_values(i) pair is validated
+ * against ip_allowed_keys and set via set_governed_flag_p (so each is
+ * individually audited), after first requiring DEPLOY_LOCKED=N for the CORE
+ * application -- applying a profile is all-or-nothing with respect to the
+ * lock, checked once up front. When ip_profile_label_key is supplied,
+ * ip_profile_name is also recorded under that key as an informational value
+ * (audited the same way) for display only; it is never itself validated or
+ * expanded by Core. PKG_APP_DICT does not know what ip_profile_name means or
+ * what keys it should expand to -- the caller supplies the complete
+ * key/value list. Commits.
+ * @param ip_keys Keys to set, paired positionally with ip_values.
+ * @param ip_values Values to set, paired positionally with ip_keys.
  */
-   PROCEDURE apply_lifecycle_profile_p
-      ( ip_profile IN app_dictionary.value%TYPE
-      , ip_actor   IN app_dictionary.value%TYPE DEFAULT NULL
-      );
-
-/**
- * @description Returns the current effective value of all five explicit
- * DBPM_ALLOW_* keys plus the informational DBPM_LIFECYCLE value, each 'Y',
- * 'N', or NULL if never configured.
- */
-   PROCEDURE get_lifecycle_capabilities_p
-      ( op_mutable_source        OUT app_dictionary.value%TYPE
-      , op_same_version_replace  OUT app_dictionary.value%TYPE
-      , op_runtime_replace       OUT app_dictionary.value%TYPE
-      , op_graph_reset           OUT app_dictionary.value%TYPE
-      , op_environment_reset     OUT app_dictionary.value%TYPE
-      , op_lifecycle_profile     OUT app_dictionary.value%TYPE
+   PROCEDURE apply_flag_profile_p
+      ( ip_application       IN app_dictionary.application_name%TYPE
+      , ip_profile_name      IN app_dictionary.value%TYPE
+      , ip_keys              IN VARCHAR_TAB
+      , ip_values            IN VARCHAR_TAB
+      , ip_allowed_keys      IN VARCHAR_TAB
+      , ip_profile_label_key IN app_dictionary.key%TYPE DEFAULT NULL
+      , ip_gate_value        IN app_dictionary.value%TYPE DEFAULT 'Y'
+      , ip_actor             IN app_dictionary.value%TYPE DEFAULT NULL
+      , ip_note              IN app_dictionary.note%TYPE DEFAULT NULL
       );
 
 END PKG_APP_DICT;

@@ -14,14 +14,16 @@ which is stored in the database itself. Keep both in sync when cutting a release
 
 ### Added
 
-- Add `PKG_APP_DICT.set_capability_p`, `apply_lifecycle_profile_p`, and
-  `get_lifecycle_capabilities_p`: Core-owned administration for the five
-  `DBPM_ALLOW_*` lifecycle capability keys and `DEVELOPER`/`DISPOSABLE`
-  profile expansion, audited in the new `CORE_CAPABILITY_AUDIT` table, per
+- Add `PKG_APP_DICT.set_governed_flag_p` and `apply_flag_profile_p`: a
+  generic Y/N dictionary-flag administration primitive, validated against a
+  caller-supplied allowed-key list, gated on `DEPLOY_LOCKED=N` when setting
+  a caller-supplied "risky" value, and audited in the new
+  `CORE_DICT_FLAG_AUDIT` table. Core does not hardcode dbpm's `DBPM_ALLOW_*`
+  key names or `DEVELOPER`/`DISPOSABLE` profile meanings — dbpm (or any
+  other caller) supplies its own key vocabulary and profile expansion when
+  calling this, per
   [`docs/core-operation-api-followup.md`](docs/core-operation-api-followup.md)'s
   "Lifecycle capability profiles and provisioning" section.
-  `DBPM_ALLOW_ENVIRONMENT_RESET` is never implied by either profile, and
-  `DBPM_ALLOW_GRAPH_RESET` is granted only by `DISPOSABLE`.
 
 ## [3.6.0] - 2026-12-31
 
