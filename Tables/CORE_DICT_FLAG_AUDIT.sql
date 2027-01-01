@@ -1,5 +1,16 @@
-CREATE SEQUENCE CORE_DICT_FLAG_AUDIT_SEQ START WITH 1 INCREMENT BY 1 NOCACHE;
+DECLARE
+   l_count NUMBER;
+BEGIN
+   SELECT COUNT(*) INTO l_count FROM user_sequences
+    WHERE sequence_name = 'CORE_DICT_FLAG_AUDIT_SEQ';
+   IF l_count = 0 THEN
+      EXECUTE IMMEDIATE 'CREATE SEQUENCE CORE_DICT_FLAG_AUDIT_SEQ START WITH 1 INCREMENT BY 1 NOCACHE';
+   END IF;
 
+   SELECT COUNT(*) INTO l_count FROM user_tables
+    WHERE table_name = 'CORE_DICT_FLAG_AUDIT';
+   IF l_count = 0 THEN
+      EXECUTE IMMEDIATE q'[
 CREATE TABLE CORE_DICT_FLAG_AUDIT
 (
   AUDIT_ID         INTEGER       NOT NULL
@@ -10,8 +21,10 @@ CREATE TABLE CORE_DICT_FLAG_AUDIT
 , ACTOR            VARCHAR2(128)
 , CHANGED_AT       TIMESTAMP WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL
 , CONSTRAINT CORE_DICT_FLAG_AUDIT_PK PRIMARY KEY (AUDIT_ID)
-)
-;
+)]';
+   END IF;
+END;
+/
 
 COMMENT ON TABLE  CORE_DICT_FLAG_AUDIT                   IS 'Append-only audit trail for APP_DICTIONARY flag and profile changes made through PKG_APP_DICT.set_governed_flag_p/apply_flag_profile_p. Generic: Core does not interpret FLAG_KEY; the caller defines its own key vocabulary. Never updated or deleted.';
 --

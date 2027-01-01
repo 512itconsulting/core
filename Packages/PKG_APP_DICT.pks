@@ -48,7 +48,7 @@ AS
  * (default 'Y') requires DEPLOY_LOCKED=N for the CORE application; setting
  * it to any other value is always allowed. Every call is recorded in
  * CORE_DICT_FLAG_AUDIT with the application, actor, previous value, and new
- * value. Commits.
+ * value. The flag and audit row commit together; a failure rolls both back.
  * @param ip_allowed_keys The complete set of valid keys for this call; an
  * ip_key outside this list is rejected.
  * @param ip_gate_value The value that requires DEPLOY_LOCKED=N to set, e.g.
@@ -70,8 +70,8 @@ AS
  * grants as one profile: every ip_keys(i)/ip_values(i) pair is validated
  * against ip_allowed_keys and set via set_governed_flag_p (so each is
  * individually audited), after first requiring DEPLOY_LOCKED=N for the CORE
- * application -- applying a profile is all-or-nothing with respect to the
- * lock, checked once up front. When ip_profile_label_key is supplied,
+ * application. All flag changes, audit rows, and the optional label commit
+ * together or roll back together. When ip_profile_label_key is supplied,
  * ip_profile_name is also recorded under that key as an informational value
  * (audited the same way) for display only; it is never itself validated or
  * expanded by Core. PKG_APP_DICT does not know what ip_profile_name means or
